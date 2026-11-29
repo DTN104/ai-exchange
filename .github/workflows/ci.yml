@@ -37,7 +37,7 @@ jobs:
           ./scripts/simulate.sh verify "$demo_dir/run.ndjson" "$demo_dir/rerun.ndjson"
       - name: Install dashboard dependencies
         run: npm --prefix apps/dashboard ci --no-fund
-      - name: Test dashboard adapter
+      - name: Test dashboard data handling
         run: npm --prefix apps/dashboard test
       - name: Lint dashboard
         run: npm --prefix apps/dashboard run lint
@@ -47,7 +47,7 @@ jobs:
         run: npm --prefix apps/dashboard run api:lint
       - name: Build dashboard
         run: npm --prefix apps/dashboard run build
-      - name: Smoke test real servers, offline fallback and recovery
+      - name: Smoke test local market, SSE, replay and recovery
         run: node scripts/smoke.mjs
       - name: Verify interrupted smoke runs clean up their children
         run: node --test scripts/smoke-signals.test.mjs

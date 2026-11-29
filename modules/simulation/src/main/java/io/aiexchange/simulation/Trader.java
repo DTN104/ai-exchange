@@ -4,7 +4,7 @@ import io.aiexchange.core.ExchangeCommand.Side;
 
 final class Trader {
     static final String STRATEGY_VERSION = "aix-rules-v1";
-    private enum Strategy { MARKET_MAKER, NOISE, MOMENTUM, VALUE }
+    enum Strategy { MARKET_MAKER, NOISE, MOMENTUM, VALUE }
     private static final Strategy[] ROTATION = Strategy.values();
 
     sealed interface Intent permits Quote, Take {}
@@ -20,8 +20,12 @@ final class Trader {
 
     Trader(long id, long seed) {
         this.id = id;
-        strategy = ROTATION[(int) ((id - 1) % ROTATION.length)];
+        strategy = strategyFor(id);
         random = new AgentRandom(seed, id);
+    }
+
+    static Strategy strategyFor(long id) {
+        return ROTATION[(int) ((id - 1) % ROTATION.length)];
     }
 
     long firstWake(Scenario scenario) {

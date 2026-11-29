@@ -29,15 +29,12 @@ class StatusApiTest {
         assertEquals("UP", JsonParserFactory.getJsonParser().parseMap(response.body()).get("status"));
     }
 
-    @Test void statusDescribesScaffoldWithoutClaimingSimulation() throws Exception {
+    @Test void statusReportsMarketCapability() throws Exception {
         var response = get("/api/v1/status");
         assertEquals(200, response.statusCode());
         assertTrue(response.headers().firstValue("content-type").orElse("").contains("json"));
-        assertEquals(java.util.Map.of("name", "AI Exchange", "stage", "scaffold", "simulationAvailable", false),
+        assertEquals(java.util.Map.of("name", "AI Exchange", "stage", "market", "simulationAvailable", true),
                 JsonParserFactory.getJsonParser().parseMap(response.body()));
     }
 
-    @Test void plannedRunApiIsNotExposed() throws Exception {
-        assertEquals(404, get("/api/v1/runs").statusCode());
-    }
 }
