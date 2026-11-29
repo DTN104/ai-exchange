@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: AI Exchange Scaffold API
+  title: AI Exchange API
   version: 0.1.0
-  description: Local read-only service status. Simulation and run APIs are planned, not implemented.
+  description: Local control and observation of a synthetic AIX market.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -15,6 +15,8 @@ security: []
 tags:
   - name: Status
     description: Local service readiness and implementation stage.
+  - name: Runs
+    description: Local simulation lifecycle, market data and replay. Requests must target a loopback host.
 paths:
   /api/v1/status:
     get:
@@ -23,15 +25,15 @@ paths:
       summary: Read the implemented service stage
       responses:
         '200':
-          description: The server is running; simulation is not implemented yet.
+          description: The server is ready to accept simulation requests.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceStatus'
               example:
                 name: AI Exchange
-                stage: scaffold
-                simulationAvailable: false
+                stage: market
+                simulationAvailable: true
   /actuator/health:
     get:
       operationId: getHealth
@@ -54,7 +56,312 @@ paths:
                 $ref: '#/components/schemas/Health'
               example:
                 status: DOWN
+  /api/v1/runs:
+    post:
+      operationId: createRun
+      tags: [Runs]
+      summary: Start a simulation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRun'}
+      responses:
+        '201':
+          description: Run created.
+          headers:
+            Location:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Market'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '409': {$ref: '#/components/responses/Error409'}
+        '413': {$ref: '#/components/responses/Error413'}
+        '415': {$ref: '#/components/responses/Error415'}
+        '422': {$ref: '#/components/responses/Error422'}
+        '503': {$ref: '#/components/responses/Error503'}
+  /api/v1/runs/current:
+    get:
+      operationId: getCurrentRun
+      tags: [Runs]
+      summary: Read the newest run
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Current'}
+        '403': {$ref: '#/components/responses/Error403'}
+  /api/v1/runs/{runId}:
+    get:
+      operationId: getRun
+      tags: [Runs]
+      summary: Read a run summary
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Run'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+  /api/v1/runs/{runId}/market:
+    get:
+      operationId: getMarket
+      tags: [Runs]
+      summary: Read the complete dashboard snapshot
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Market'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+  /api/v1/runs/{runId}/advance:
+    post:
+      operationId: advanceRun
+      tags: [Runs]
+      summary: Process a bounded batch of simulation events
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Advance'}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Market'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '409': {$ref: '#/components/responses/Error409'}
+        '413': {$ref: '#/components/responses/Error413'}
+        '415': {$ref: '#/components/responses/Error415'}
+        '422': {$ref: '#/components/responses/Error422'}
+        '503': {$ref: '#/components/responses/Error503'}
+  /api/v1/runs/{runId}/stop:
+    post:
+      operationId: stopRun
+      tags: [Runs]
+      summary: Stop and seal a run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
+            example: {}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Market'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '409': {$ref: '#/components/responses/Error409'}
+        '413': {$ref: '#/components/responses/Error413'}
+        '415': {$ref: '#/components/responses/Error415'}
+        '503': {$ref: '#/components/responses/Error503'}
+  /api/v1/runs/{runId}/book:
+    get:
+      operationId: getBook
+      tags: [Runs]
+      summary: Read bid and ask levels
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: symbol
+          in: query
+          schema: {type: string, const: AIX, default: AIX}
+        - name: depth
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Book'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '422': {$ref: '#/components/responses/Error422'}
+  /api/v1/runs/{runId}/trades:
+    get:
+      operationId: getTrades
+      tags: [Runs]
+      summary: Read recent trades
+      description: Reads the most recent 500 trades retained by the server, in ascending sequence. Omit the cursor for the latest page.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: afterSequence
+          in: query
+          schema: {$ref: '#/components/schemas/Decimal'}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Trades'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '422': {$ref: '#/components/responses/Error422'}
+  /api/v1/runs/{runId}/agents:
+    get:
+      operationId: getAgents
+      tags: [Runs]
+      summary: Read trader balances and marked equity
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: cursor
+          in: query
+          schema: {$ref: '#/components/schemas/Decimal'}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Agents'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '422': {$ref: '#/components/responses/Error422'}
+  /api/v1/runs/{runId}/events:
+    get:
+      operationId: watchMarket
+      tags: [Runs]
+      summary: Stream committed market snapshots
+      description: Each market event contains a full Market JSON value. Event ID equals the projection revision. Refreshes are limited to five per second per connection.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '503': {$ref: '#/components/responses/Error503'}
+  /api/v1/runs/{runId}/replay-verifications:
+    post:
+      operationId: verifyReplay
+      tags: [Runs]
+      summary: Verify a sealed journal against the final state
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
+            example: {}
+      responses:
+        '200':
+          description: Committed simulation data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Replay'}
+        '400': {$ref: '#/components/responses/Error400'}
+        '403': {$ref: '#/components/responses/Error403'}
+        '404': {$ref: '#/components/responses/Error404'}
+        '409': {$ref: '#/components/responses/Error409'}
+        '413': {$ref: '#/components/responses/Error413'}
+        '415': {$ref: '#/components/responses/Error415'}
+        '422': {$ref: '#/components/responses/Error422'}
+        '503': {$ref: '#/components/responses/Error503'}
 components:
+  responses:
+    Error400:
+      description: Malformed request.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error403:
+      description: Request must target the local service.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error404:
+      description: Unknown run.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error409:
+      description: Run lifecycle conflict or another mutation is in progress.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error413:
+      description: Request body exceeds 4096 bytes.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error415:
+      description: Content type must be application/json.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error422:
+      description: Unsupported configuration or verification failure.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Error503:
+      description: Local resource or storage failure.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
   schemas:
     ServiceStatus:
       type: object
@@ -66,10 +373,10 @@ components:
           const: AI Exchange
         stage:
           type: string
-          const: scaffold
+          const: market
         simulationAvailable:
           type: boolean
-          const: false
+          const: true
     Health:
       type: object
       additionalProperties: false
@@ -83,3 +390,132 @@ components:
           description: Optional probe group names advertised by Spring Boot.
           items:
             type: string
+    Decimal:
+      type: string
+      pattern: '^(0|-?[1-9][0-9]*)$'
+    CreateRun:
+      type: object
+      additionalProperties: false
+      required: [scenarioId, seed]
+      properties:
+        scenarioId: {type: string, enum: [aix-demo, aix-500]}
+        seed:
+          $ref: '#/components/schemas/Decimal'
+          description: Signed 64-bit decimal integer.
+        agentCount: {type: integer, minimum: 1, maximum: 500}
+    Advance:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events: {type: integer, minimum: 1, maximum: 2000}
+    Run:
+      type: object
+      additionalProperties: false
+      required: [runId, scenarioId, seed, status, revision, commandSequence, eventSequence, processedEvents, maxEvents, simTimeNanos, referencePrice, tradeCount, agentCount, stateHash]
+      properties:
+        runId: {type: string, format: uuid}
+        scenarioId: {type: string}
+        seed: {$ref: '#/components/schemas/Decimal'}
+        status: {type: string, enum: [READY, COMPLETED, STOPPED, FAILED]}
+        revision: {$ref: '#/components/schemas/Decimal'}
+        commandSequence: {$ref: '#/components/schemas/Decimal'}
+        eventSequence: {$ref: '#/components/schemas/Decimal'}
+        processedEvents: {$ref: '#/components/schemas/Decimal'}
+        maxEvents: {$ref: '#/components/schemas/Decimal'}
+        simTimeNanos: {$ref: '#/components/schemas/Decimal'}
+        referencePrice: {$ref: '#/components/schemas/Decimal'}
+        tradeCount: {$ref: '#/components/schemas/Decimal'}
+        agentCount: {type: integer}
+        stateHash: {type: string}
+    Current:
+      type: object
+      additionalProperties: false
+      required: [market]
+      properties:
+        market: {anyOf: [{$ref: '#/components/schemas/Market'}, {type: 'null'}]}
+    Market:
+      type: object
+      additionalProperties: false
+      required: [run, book, trades, agents]
+      properties:
+        run: {$ref: '#/components/schemas/Run'}
+        book: {$ref: '#/components/schemas/Book'}
+        trades: {$ref: '#/components/schemas/Trades'}
+        agents: {$ref: '#/components/schemas/Agents'}
+    Book:
+      type: object
+      additionalProperties: false
+      required: [symbol, revision, bids, asks]
+      properties:
+        symbol: {type: string, const: AIX}
+        revision: {$ref: '#/components/schemas/Decimal'}
+        bids: {type: array, items: {$ref: '#/components/schemas/Level'}}
+        asks: {type: array, items: {$ref: '#/components/schemas/Level'}}
+    Level:
+      type: object
+      additionalProperties: false
+      required: [price, quantity, orders]
+      properties:
+        price: {$ref: '#/components/schemas/Decimal'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        orders: {type: integer}
+    Trades:
+      type: object
+      additionalProperties: false
+      required: [revision, oldestRetainedSequence, items]
+      properties:
+        revision: {$ref: '#/components/schemas/Decimal'}
+        oldestRetainedSequence: {anyOf: [{$ref: '#/components/schemas/Decimal'}, {type: 'null'}]}
+        items: {type: array, items: {$ref: '#/components/schemas/Trade'}}
+    Trade:
+      type: object
+      additionalProperties: false
+      required: [sequence, simTimeNanos, price, quantity, makerOrderId, takerOrderId]
+      properties:
+        sequence: {$ref: '#/components/schemas/Decimal'}
+        simTimeNanos: {$ref: '#/components/schemas/Decimal'}
+        price: {$ref: '#/components/schemas/Decimal'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        makerOrderId: {$ref: '#/components/schemas/Decimal'}
+        takerOrderId: {$ref: '#/components/schemas/Decimal'}
+    Agents:
+      type: object
+      additionalProperties: false
+      required: [revision, referencePrice, nextCursor, items]
+      properties:
+        revision: {$ref: '#/components/schemas/Decimal'}
+        referencePrice: {$ref: '#/components/schemas/Decimal'}
+        nextCursor: {anyOf: [{$ref: '#/components/schemas/Decimal'}, {type: 'null'}]}
+        items: {type: array, items: {$ref: '#/components/schemas/Agent'}}
+    Agent:
+      type: object
+      additionalProperties: false
+      required: [traderId, strategy, availableCash, reservedCash, availableShares, reservedShares, equity]
+      properties:
+        traderId: {$ref: '#/components/schemas/Decimal'}
+        strategy: {type: string, enum: [MARKET_MAKER, NOISE, MOMENTUM, VALUE]}
+        availableCash: {$ref: '#/components/schemas/Decimal'}
+        reservedCash: {$ref: '#/components/schemas/Decimal'}
+        availableShares: {$ref: '#/components/schemas/Decimal'}
+        reservedShares: {$ref: '#/components/schemas/Decimal'}
+        equity: {$ref: '#/components/schemas/Decimal'}
+    Replay:
+      type: object
+      additionalProperties: false
+      required: [verified, sealed, stateHash, eventDigest, journalCommands, journalBytes]
+      properties:
+        verified: {type: boolean, const: true}
+        sealed: {type: boolean, const: true}
+        stateHash: {type: string}
+        eventDigest: {type: string}
+        journalCommands: {$ref: '#/components/schemas/Decimal'}
+        journalBytes: {$ref: '#/components/schemas/Decimal'}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, details]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        details: {type: object}

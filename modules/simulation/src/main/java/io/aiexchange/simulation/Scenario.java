@@ -2,6 +2,7 @@ package io.aiexchange.simulation;
 
 import io.aiexchange.core.Exchange;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,6 +55,12 @@ public record Scenario(int agentCount, long initialPrice, long cashPerAgent, lon
 
     public static Scenario load(Path path) throws IOException {
         try (var input = Files.newInputStream(path)) {
+            return load(input);
+        }
+    }
+
+    public static Scenario load(InputStream input) throws IOException {
+        try {
             var bytes = input.readNBytes(MAX_SCENARIO_BYTES + 1);
             if (bytes.length > MAX_SCENARIO_BYTES) throw new IOException("Scenario exceeds 16 KiB");
             var json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();

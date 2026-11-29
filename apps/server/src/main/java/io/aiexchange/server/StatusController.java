@@ -9,6 +9,6 @@ public class StatusController {
 
     @GetMapping("/api/v1/status")
     public ServiceStatus status() {
-        return new ServiceStatus("AI Exchange", "scaffold", false);
+        return new ServiceStatus("AI Exchange", "market", true);
     }
 }

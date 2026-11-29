@@ -15,6 +15,8 @@ import io.aiexchange.journal.JournaledExchange;
 import io.aiexchange.journal.RunManifest;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Single-thread-confined, autonomous AIX run. Each advance stops at a message boundary. */
 public final class SimulationRun implements AutoCloseable {
@@ -24,6 +26,14 @@ public final class SimulationRun implements AutoCloseable {
     public record Progress(Status status, long simTimeNanos, long processedEvents,
                            int pendingMessages, long tradeCount, long referencePrice) {}
 
+    public record Trade(long sequence, long simTimeNanos, TradeExecuted fill) {}
+
+    /** Returns the strategy assigned to the given positive trader ID. */
+    public static String strategyFor(long traderId) {
+        if (traderId < 1) throw new IllegalArgumentException("Trader ID must be positive");
+        return Trader.strategyFor(traderId).name();
+    }
+
     private sealed interface Message permits Wake, Arrival {}
     private record Wake(Trader trader) implements Message {}
     private record Arrival(Trader trader, Trader.Intent intent) implements Message {}
@@ -31,6 +41,7 @@ public final class SimulationRun implements AutoCloseable {
     private final Scenario scenario;
     private final VirtualScheduler<Message> scheduler;
     private final JournaledExchange exchange;
+    private final Consumer<Trade> onTrade;
     private Status status = Status.READY;
     private long processed;
     private long trades;
@@ -39,6 +50,13 @@ public final class SimulationRun implements AutoCloseable {
     private boolean closed;
 
     public static SimulationRun create(Path journal, String runId, Scenario scenario, long seed) throws IOException {
+        return create(journal, runId, scenario, seed, ignored -> {});
+    }
+
+    /** Calls onTrade on the owner thread after the corresponding exchange command commits. */
+    public static SimulationRun create(Path journal, String runId, Scenario scenario, long seed,
+                                       Consumer<Trade> onTrade) throws IOException {
+        Objects.requireNonNull(onTrade, "Trade observer");
         var scheduler = new VirtualScheduler<Message>(scenario.maxScheduled());
         for (long id = 1; id <= scenario.agentCount(); id++) {
             var trader = new Trader(id, seed);
@@ -46,13 +64,15 @@ public final class SimulationRun implements AutoCloseable {
         }
         var metadata = new RunManifest.Simulation(Trader.STRATEGY_VERSION, AgentRandom.VERSION, scenario.parameters());
         var manifest = new RunManifest(runId, seed, scenario.endowments(), scenario.maxOpenOrders(), metadata);
-        return new SimulationRun(scenario, scheduler, JournaledExchange.create(journal, manifest, scenario.journalMaxBytes()));
+        return new SimulationRun(scenario, scheduler, JournaledExchange.create(journal, manifest, scenario.journalMaxBytes()), onTrade);
     }
 
-    private SimulationRun(Scenario scenario, VirtualScheduler<Message> scheduler, JournaledExchange exchange) {
+    private SimulationRun(Scenario scenario, VirtualScheduler<Message> scheduler, JournaledExchange exchange,
+                          Consumer<Trade> onTrade) {
         this.scenario = scenario;
         this.scheduler = scheduler;
         this.exchange = exchange;
+        this.onTrade = onTrade;
         reference = previous = scenario.initialPrice();
     }
 
@@ -136,6 +156,7 @@ public final class SimulationRun implements AutoCloseable {
                     previous = reference;
                     reference = trade.price();
                     trades++;
+                    onTrade.accept(new Trade(event.sequence(), scheduler.now(), trade));
                 }
                 case OrderRested ignored -> rested = true;
                 case OrderRejected rejected -> {
